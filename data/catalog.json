@@ -1,0 +1,228 @@
+{
+  "currency": "USD",
+  "products": [
+    {
+      "id": "classic-hoodie",
+      "name": "Classic Hoodie",
+      "category": "Clothing",
+      "description": "A soft pullover with a roomy hood, drawstrings and a front pocket for cool days.",
+      "price": 48.00,
+      "options": {
+        "size": ["S", "M", "L", "XL", "XXL"],
+        "color": ["Maroon", "Charcoal", "Black"]
+      },
+      "specifications": {
+        "material": "80% cotton, 20% polyester fleece",
+        "weight": "320 g/m²",
+        "fit": "Regular",
+        "care": "Machine wash cold, tumble dry low"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "everyday-tee",
+      "name": "Everyday Tee",
+      "category": "Clothing",
+      "description": "A soft crew-neck T-shirt that keeps its shape wash after wash.",
+      "price": 24.00,
+      "options": {
+        "size": ["XS", "S", "M", "L", "XL", "XXL"],
+        "color": ["Maroon", "Light Grey", "Black"]
+      },
+      "specifications": {
+        "material": "100% combed cotton",
+        "weight": "180 g/m²",
+        "fit": "Regular",
+        "care": "Machine wash cold, do not bleach"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "zip-fleece-jacket",
+      "name": "Zip Fleece Jacket",
+      "category": "Clothing",
+      "description": "A lightweight full-zip fleece with two zipped hand pockets.",
+      "price": 62.00,
+      "options": {
+        "size": ["S", "M", "L", "XL"],
+        "color": ["Charcoal", "Black"]
+      },
+      "specifications": {
+        "material": "100% recycled polyester fleece",
+        "weight": "280 g/m²",
+        "fit": "Relaxed",
+        "care": "Machine wash cold, hang to dry"
+      },
+      "availability": "low_stock"
+    },
+    {
+      "id": "everyday-cap",
+      "name": "Everyday Cap",
+      "category": "Accessories",
+      "description": "A structured six-panel cap with a curved brim and front badge.",
+      "price": 22.00,
+      "options": {
+        "size": ["One size (adjustable)"],
+        "color": ["Maroon", "Black"]
+      },
+      "specifications": {
+        "material": "100% cotton twill",
+        "closure": "Adjustable metal buckle strap",
+        "fit": "Fits head sizes 54–61 cm",
+        "care": "Spot clean only"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "knit-beanie",
+      "name": "Knit Beanie",
+      "category": "Accessories",
+      "description": "A warm ribbed beanie with a fold-over cuff.",
+      "price": 19.00,
+      "options": {
+        "size": ["One size"],
+        "color": ["Maroon", "Light Grey", "Black"]
+      },
+      "specifications": {
+        "material": "100% acrylic rib knit",
+        "fit": "Stretch fit for most adult heads",
+        "care": "Hand wash cold, lay flat to dry"
+      },
+      "availability": "out_of_stock"
+    },
+    {
+      "id": "tote-bag",
+      "name": "Tote Bag",
+      "category": "Accessories",
+      "description": "A roomy carry-all for groceries, books and daily errands.",
+      "price": 18.00,
+      "options": {
+        "color": ["Grey with maroon handles", "Black"]
+      },
+      "specifications": {
+        "material": "12 oz cotton canvas",
+        "dimensions": "38 × 42 × 10 cm",
+        "capacity": "15 litres",
+        "handle drop": "28 cm"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "laptop-sleeve",
+      "name": "Laptop Sleeve",
+      "category": "Accessories",
+      "description": "A padded sleeve with a zip closure and a front pocket for chargers.",
+      "price": 34.00,
+      "options": {
+        "size": ["13 inch", "15 inch"],
+        "color": ["Charcoal", "Maroon"]
+      },
+      "specifications": {
+        "material": "Water-resistant polyester with foam padding",
+        "dimensions": "13 inch: 34 × 25 cm, 15 inch: 38 × 28 cm",
+        "closure": "Two-way zip"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "coffee-mug",
+      "name": "Coffee Mug",
+      "category": "Kitchen",
+      "description": "A sturdy mug with a wide handle for your morning coffee or tea.",
+      "price": 14.00,
+      "options": {
+        "color": ["Maroon", "Black"]
+      },
+      "specifications": {
+        "material": "Glazed stoneware",
+        "capacity": "350 ml",
+        "dishwasher safe": "Yes",
+        "microwave safe": "Yes"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "insulated-bottle",
+      "name": "Insulated Bottle",
+      "category": "Kitchen",
+      "description": "A double-walled steel bottle that keeps drinks cold for 24 hours or hot for 12.",
+      "price": 29.00,
+      "options": {
+        "size": ["500 ml", "750 ml"],
+        "color": ["Maroon", "Matte Black", "Steel Grey"]
+      },
+      "specifications": {
+        "material": "18/8 stainless steel, BPA-free lid",
+        "insulation": "Double-wall vacuum",
+        "dishwasher safe": "Hand wash recommended"
+      },
+      "availability": "low_stock"
+    },
+    {
+      "id": "spiral-notebook",
+      "name": "Spiral Notebook",
+      "category": "Desk",
+      "description": "A lay-flat notebook with a closing band for meetings, lists and ideas.",
+      "price": 12.00,
+      "options": {
+        "paper": ["Lined", "Dot grid", "Plain"]
+      },
+      "specifications": {
+        "size": "A5 (148 × 210 mm)",
+        "pages": "160 pages (80 sheets)",
+        "paper weight": "90 g/m²",
+        "binding": "Metal spiral with elastic closure"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "desk-organizer",
+      "name": "Desk Organizer",
+      "category": "Desk",
+      "description": "A three-compartment tray that keeps pens, notes and a phone in one place.",
+      "price": 26.00,
+      "options": {
+        "color": ["Light Grey", "Black"]
+      },
+      "specifications": {
+        "material": "Powder-coated steel",
+        "dimensions": "24 × 10 × 9 cm",
+        "compartments": "3"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "wall-clock",
+      "name": "Wall Clock",
+      "category": "Home",
+      "description": "A clear, round face with bold markers that is easy to read across a room.",
+      "price": 35.00,
+      "options": {
+        "frame color": ["Maroon", "Black"]
+      },
+      "specifications": {
+        "diameter": "30 cm",
+        "movement": "Silent quartz sweep",
+        "power": "1 × AA battery (not included)",
+        "frame material": "Metal with glass face"
+      },
+      "availability": "in_stock"
+    },
+    {
+      "id": "throw-blanket",
+      "name": "Throw Blanket",
+      "category": "Home",
+      "description": "A soft woven throw for the sofa or the end of the bed.",
+      "price": 54.00,
+      "options": {
+        "color": ["Maroon", "Light Grey"]
+      },
+      "specifications": {
+        "material": "100% cotton herringbone weave",
+        "dimensions": "130 × 170 cm",
+        "care": "Machine wash cold, gentle cycle"
+      },
+      "availability": "in_stock"
+    }
+  ]
+}

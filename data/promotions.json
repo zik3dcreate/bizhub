@@ -1,0 +1,54 @@
+{
+  "currency": "USD",
+  "note": "Only promotions with \"active\": true may ever be applied or offered to customers.",
+  "promotions": [
+    {
+      "id": "desk-duo-10",
+      "name": "Desk Duo",
+      "rule": "10% off Desk items when you buy two or more Desk items in the same order.",
+      "discount": {
+        "type": "percent",
+        "value": 10
+      },
+      "eligibility": {
+        "categories": ["Desk"],
+        "productIds": [],
+        "minQuantity": 2,
+        "minOrderTotal": null
+      },
+      "active": true
+    },
+    {
+      "id": "free-tote-over-100",
+      "name": "Free Tote over $100",
+      "rule": "Get the Tote Bag free ($18 off) when your order totals $100 or more and includes a Tote Bag.",
+      "discount": {
+        "type": "fixed_amount",
+        "value": 18.00
+      },
+      "eligibility": {
+        "categories": [],
+        "productIds": ["tote-bag"],
+        "minQuantity": 1,
+        "minOrderTotal": 100.00
+      },
+      "active": true
+    },
+    {
+      "id": "winter-layers-15",
+      "name": "Winter Layers",
+      "rule": "15% off the Classic Hoodie, Zip Fleece Jacket and Knit Beanie.",
+      "discount": {
+        "type": "percent",
+        "value": 15
+      },
+      "eligibility": {
+        "categories": [],
+        "productIds": ["classic-hoodie", "zip-fleece-jacket", "knit-beanie"],
+        "minQuantity": 1,
+        "minOrderTotal": null
+      },
+      "active": false
+    }
+  ]
+}

@@ -1,6 +1,17 @@
-// Chat widget. Replies are a fixed mock message: no API is called.
-const MOCK_REPLY = 'Hi! I’m BizAgent. My AI brain isn’t connected yet.';
-const REPLY_DELAY_MS = 500;
+// Chat widget. Sends messages to our own /api/chat route.
+const CHAT_ENDPOINT = '/api/chat';
+// Limits match the server's validation in server.js.
+const MAX_HISTORY_ITEMS = 20;
+const MAX_HISTORY_CONTENT_LENGTH = 2000;
+// The server may retry a slow Claude request once, so allow for two attempts.
+const REQUEST_TIMEOUT_MS = 65_000;
+const NETWORK_ERROR_MESSAGE = 'I couldn’t reach BizAgent. Please check your connection and try again.';
+const TIMEOUT_MESSAGE = 'That took too long to answer. Please try again.';
+const GENERIC_ERROR_MESSAGE = 'Something went wrong. Please try again in a moment.';
+
+// Completed exchanges only, as { role: 'user' | 'assistant', content }.
+const conversationHistory = [];
+let isWaiting = false;
 
 const chat = document.getElementById('chat');
 const chatWindow = document.getElementById('chat-window');
@@ -42,28 +53,94 @@ function closeChat() {
   toggleButton.focus();
 }
 
+function scrollToLatest() {
+  messageList.scrollTop = messageList.scrollHeight;
+}
+
+// Text is always set with textContent, never innerHTML.
 function addMessage(text, sender) {
   const bubble = document.createElement('p');
   bubble.className = `chat-message chat-message-${sender}`;
   bubble.textContent = text;
   messageList.append(bubble);
-  messageList.scrollTop = messageList.scrollHeight;
+  scrollToLatest();
+}
+
+function showTypingIndicator() {
+  const indicator = document.createElement('p');
+  indicator.className = 'chat-message chat-message-bot chat-typing';
+  const label = document.createElement('span');
+  label.className = 'visually-hidden';
+  label.textContent = 'BizAgent is typing';
+  indicator.append(label);
+  for (let i = 0; i < 3; i += 1) {
+    const dot = document.createElement('span');
+    dot.className = 'chat-typing-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    indicator.append(dot);
+  }
+  messageList.append(indicator);
+  scrollToLatest();
+  return indicator;
 }
 
 function updateSendButton() {
-  sendButton.disabled = input.value.trim() === '';
+  sendButton.disabled = isWaiting || input.value.trim() === '';
 }
 
-function handleSubmit(event) {
+function setWaiting(waiting) {
+  isWaiting = waiting;
+  messageList.setAttribute('aria-busy', String(waiting));
+  updateSendButton();
+}
+
+function recentHistory() {
+  return conversationHistory.slice(-MAX_HISTORY_ITEMS).map(({ role, content }) => ({
+    role,
+    content: content.slice(0, MAX_HISTORY_CONTENT_LENGTH),
+  }));
+}
+
+// Returns { reply } on success or { error } with a message to show the user.
+async function requestReply(message) {
+  try {
+    const response = await fetch(CHAT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, conversationHistory: recentHistory() }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && typeof data.reply === 'string' && data.reply.trim() !== '') {
+      return { reply: data.reply };
+    }
+    return { error: typeof data.error === 'string' ? data.error : GENERIC_ERROR_MESSAGE };
+  } catch (error) {
+    return { error: error.name === 'TimeoutError' ? TIMEOUT_MESSAGE : NETWORK_ERROR_MESSAGE };
+  }
+}
+
+async function handleSubmit(event) {
   event.preventDefault();
   const text = input.value.trim();
-  if (text === '') {
+  if (text === '' || isWaiting) {
     return;
   }
   addMessage(text, 'user');
   input.value = '';
-  updateSendButton();
-  setTimeout(() => addMessage(MOCK_REPLY, 'bot'), REPLY_DELAY_MS);
+  setWaiting(true);
+  const indicator = showTypingIndicator();
+
+  const { reply, error } = await requestReply(text);
+
+  indicator.remove();
+  if (reply) {
+    addMessage(reply, 'bot');
+    conversationHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+  } else {
+    addMessage(error, 'bot');
+  }
+  setWaiting(false);
 }
 
 toggleButton.addEventListener('click', () => (isOpen() ? closeChat() : openChat()));

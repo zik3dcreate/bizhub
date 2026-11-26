@@ -82,6 +82,10 @@ Browser (public/)  ->  Express API (server.js + backend/)  ->  Claude Messages A
 - Use prompt caching for large, repeated prompt content.
 - Do not call Claude for work plain code can do.
 
+## Business rules
+
+- **Promotions:** BizAgent must only ever apply or mention promotions from `data/promotions.json` that have `"active": true`. The backend filters out inactive promotions in code before anything reaches Claude; never rely on the prompt to skip them.
+
 ## Scope rule
 
 **Only modify files needed for the current task.** No unrelated refactors, reformatting, renames or dependency updates. Report other problems instead of fixing them. Ask before deleting files or deploying to production.
