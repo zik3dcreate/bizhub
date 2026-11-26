@@ -1,0 +1,652 @@
+/* Design tokens (see CLAUDE.md, DESIGN SYSTEM) */
+:root {
+  --silver-light: #e8eaed;
+  --silver-dark: #d3d6db;
+  --maroon-deep: #5e1224;
+  --maroon: #8c1d36;
+  --white: #ffffff;
+  --black: #000000;
+  --text: #2e3238;
+
+  --page-bg: linear-gradient(160deg, var(--silver-light), var(--silver-dark));
+  --maroon-bg: linear-gradient(135deg, var(--maroon-deep), var(--maroon) 55%, var(--maroon-deep));
+  --shine: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.14) 52%, transparent 66%);
+  --surface: rgb(255 255 255 / 0.55);
+  --border: rgb(46 50 56 / 0.14);
+  --shadow: 0 6px 20px rgb(46 50 56 / 0.1);
+
+  --font-heading: "Bricolage Grotesque", sans-serif;
+  --font-body: "Figtree", sans-serif;
+
+  --radius: 14px;
+  --space: 1rem;
+  --header-height: 4.5rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* The header wraps to two rows on narrow screens */
+  scroll-padding-top: 7rem;
+}
+
+@media (min-width: 34rem) {
+  html {
+    scroll-padding-top: var(--header-height);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  * {
+    transition: none !important;
+  }
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--silver-dark) var(--page-bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 var(--space);
+  color: var(--black);
+  font-family: var(--font-heading);
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+h1 {
+  font-size: clamp(2.25rem, 6vw, 4rem);
+  font-weight: 800;
+}
+
+h2 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+p {
+  margin: 0 0 var(--space);
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+a:focus-visible {
+  outline: 3px solid var(--maroon);
+  outline-offset: 3px;
+}
+
+.container {
+  width: min(100% - 2rem, 70rem);
+  margin-inline: auto;
+}
+
+.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 20;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius);
+  background: var(--maroon-deep);
+  color: var(--white);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--border);
+  background: var(--silver-light);
+}
+
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem var(--space);
+  min-height: var(--header-height);
+  padding-block: 0.75rem;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--black);
+  font-family: var(--font-heading);
+  font-size: 1.375rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.nav-list a {
+  display: inline-block;
+  padding-block: 0.25rem;
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nav-list a:hover {
+  border-bottom-color: currentColor;
+}
+
+/* Hero */
+.hero {
+  padding-block: clamp(4rem, 12vw, 8rem);
+  background: var(--shine), var(--maroon-bg);
+  color: var(--white);
+  text-align: center;
+}
+
+.hero h1 {
+  max-width: 16ch;
+  margin-inline: auto;
+  color: var(--white);
+}
+
+.hero p {
+  max-width: 36rem;
+  margin: 0 auto 2rem;
+  font-size: clamp(1.0625rem, 2.5vw, 1.25rem);
+}
+
+.hero a:focus-visible,
+.site-footer a:focus-visible {
+  outline-color: var(--white);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.875rem 1.75rem;
+  border: 2px solid var(--white);
+  border-radius: var(--radius);
+  background: var(--maroon-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  color: var(--white);
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+}
+
+.button:hover {
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.38);
+  filter: brightness(1.15);
+  transform: translateY(-2px);
+}
+
+/* Sections */
+.section {
+  padding-block: clamp(3rem, 8vw, 5.5rem);
+}
+
+.section + .section {
+  border-top: 1px solid var(--border);
+}
+
+.section-intro {
+  margin-bottom: 2rem;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* About */
+.about-grid {
+  display: grid;
+  gap: 2rem;
+}
+
+.value-list {
+  display: grid;
+  gap: var(--space);
+}
+
+.value-list li {
+  padding: 1.25rem 1.5rem;
+}
+
+.value-list h3 {
+  margin-bottom: 0.25rem;
+}
+
+/* Catalog */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1.5rem;
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.product img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.product-body {
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.product-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem var(--space);
+  margin-bottom: 0.5rem;
+}
+
+.product-heading h3,
+.product-heading p {
+  margin: 0;
+}
+
+.price {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+/* Hours and location */
+.visit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.visit-card {
+  padding: 1.5rem;
+}
+
+.hours,
+.hours tbody {
+  display: block;
+  width: 100%;
+}
+
+/* The time moves to its own line when it does not fit beside the day */
+.hours tr {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space);
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.hours tr:last-child {
+  border-bottom: 0;
+}
+
+.hours th,
+.hours td {
+  padding: 0;
+}
+
+.hours th {
+  font-weight: 500;
+  text-align: left;
+}
+
+.hours td {
+  margin-left: auto;
+  text-align: right;
+}
+
+address {
+  margin-bottom: var(--space);
+  font-style: normal;
+}
+
+/* Footer */
+.site-footer {
+  /* Extra bottom space keeps the chat button off the footer text */
+  padding-block: 2.5rem 6rem;
+  background: var(--shine), var(--maroon-bg);
+  color: var(--white);
+  text-align: center;
+}
+
+.footer-inner {
+  display: grid;
+  justify-items: center;
+  gap: var(--space);
+}
+
+.footer-inner p {
+  margin: 0;
+}
+
+.footer-brand {
+  font-family: var(--font-heading);
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.site-footer .nav-list {
+  justify-content: center;
+}
+
+/* Chat widget */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chat-toggle,
+.chat-send,
+.chat-close {
+  border: 0;
+  color: var(--white);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chat-toggle {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0 1.375rem;
+  border: 2px solid var(--white);
+  border-radius: 2rem;
+  background: var(--maroon-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  font-size: 1.0625rem;
+  transition: transform 0.15s, filter 0.15s;
+}
+
+.chat-toggle:hover {
+  filter: brightness(1.15);
+  transform: translateY(-2px);
+}
+
+.chat-window {
+  position: fixed;
+  right: 1rem;
+  bottom: 5.5rem;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  width: min(23rem, 100% - 2rem);
+  height: min(32rem, 100vh - 7rem);
+  height: min(32rem, 100dvh - 7rem);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--silver-light) var(--page-bg);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.28);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(2rem);
+  transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s 0.25s;
+}
+
+.chat-window.is-open {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 0.75rem 0.625rem 1.25rem;
+  background: var(--shine), var(--maroon-bg);
+  color: var(--white);
+}
+
+.chat-title {
+  margin: 0;
+  color: var(--white);
+  font-size: 1.25rem;
+}
+
+.chat-close {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.chat-close:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.chat-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-height: 0;
+  padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-message {
+  flex-shrink: 0;
+  max-width: 85%;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-message-user {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: rgb(140 29 54 / 0.12);
+}
+
+.chat-message-bot {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  background: var(--white);
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--text);
+  /* 16px or larger stops iOS zooming in on focus */
+  font: 1rem var(--font-body);
+}
+
+.chat-input::placeholder {
+  color: var(--text);
+  opacity: 0.75;
+}
+
+.chat-input:hover {
+  border-color: var(--maroon);
+}
+
+.chat-send {
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  border-radius: var(--radius);
+  background: var(--maroon-bg);
+  font-size: 1rem;
+}
+
+.chat-send:hover:enabled {
+  filter: brightness(1.15);
+}
+
+.chat-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chat-input:focus-visible,
+.chat-send:focus-visible,
+.chat-toggle:focus-visible,
+.chat-messages:focus-visible {
+  outline: 3px solid var(--maroon);
+  outline-offset: 2px;
+}
+
+.chat-messages:focus-visible {
+  outline-offset: -3px;
+}
+
+.chat-close:focus-visible {
+  outline: 3px solid var(--white);
+  outline-offset: -3px;
+}
+
+/* Short screens: the chat uses the full height */
+@media (max-height: 32rem) {
+  .chat-window {
+    top: 0.5rem;
+    bottom: 0.5rem;
+    height: auto;
+  }
+}
+
+/* Phones: compact header and chat button; the chat fills the screen.
+   app.js uses the same breakpoint. */
+@media (max-width: 33.99rem) {
+  html:has(.chat-window.is-open) {
+    overflow: hidden;
+  }
+
+  .site-header .nav-list {
+    gap: 0.25rem 1rem;
+    font-size: 0.9375rem;
+  }
+
+  .chat-toggle {
+    justify-content: center;
+    width: 3.5rem;
+    padding: 0;
+  }
+
+  /* Icon only; the label stays available to screen readers */
+  .chat-toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .chat-window.is-open ~ .chat-toggle {
+    visibility: hidden;
+  }
+
+  .chat-window {
+    top: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+    height: auto;
+  }
+}
+
+/* Wider screens */
+@media (min-width: 48rem) {
+  .about-grid {
+    grid-template-columns: 1.2fr 1fr;
+    gap: 3.5rem;
+  }
+
+  .visit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
