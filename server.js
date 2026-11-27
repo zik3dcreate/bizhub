@@ -2,6 +2,7 @@ import 'dotenv/config';
 import path from 'node:path';
 import express from 'express';
 import { Anthropic, getChatReply } from './backend/claude.js';
+import { orderSession } from './backend/orderState.js';
 
 const DEFAULT_PORT = 3000;
 const port = Number(process.env.PORT) || DEFAULT_PORT;
@@ -20,6 +21,8 @@ const app = express();
 // Serves the frontend locally. On Vercel, public/ is served by the CDN instead.
 app.use(express.static(publicDir));
 app.use('/api', express.json({ limit: '32kb' }));
+// Gives each visitor an in-memory order (req.order), tracked by a session cookie.
+app.use('/api', orderSession);
 
 function isValidHistoryItem(item) {
   return (
@@ -74,7 +77,7 @@ app.post('/api/chat', async (req, res) => {
 
   const { message, conversationHistory = [] } = req.body;
   try {
-    const result = await getChatReply(message.trim(), conversationHistory);
+    const result = await getChatReply(message.trim(), conversationHistory, req.order);
     if (result.status === 'refusal') {
       return res.json({ reply: REFUSAL_REPLY });
     }

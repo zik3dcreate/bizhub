@@ -1,0 +1,9 @@
+{
+  "name": "BizAgent",
+  "hours": [
+    { "days": "Monday to Friday", "open": "9:00 AM", "close": "6:00 PM" },
+    { "days": "Saturday", "open": "10:00 AM", "close": "4:00 PM" },
+    { "days": "Sunday", "open": null, "close": null }
+  ],
+  "address": "BizAgent Shop, 123 Sample Street, Your City, 00000"
+}
