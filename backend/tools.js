@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { recalculateTotal } from './orderState.js';
+import { missingCheckoutDetails, recalculateTotal } from './orderState.js';
+import { checkPickupTime, readBusiness } from './pickup.js';
+import { evaluatePromotion, readActivePromotions } from './promotions.js';
 
 const CATALOG_PATH = path.join(process.cwd(), 'data', 'catalog.json');
 // Items a customer can buy now. "out_of_stock" items are left out.
@@ -87,7 +89,101 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'removeItem',
+    description:
+      "Removes an item from the customer's cart, or reduces its quantity. Identify the item by productId; if the cart has that product with different options, also pass currentOptions to say which one. Pass quantity to remove only that many, or null to remove the item entirely. If the result has status \"needs_clarification\", ask the customer which item they mean. Returns the updated cart.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        productId: { type: 'string', description: 'Product id of the cart item, e.g. "classic-hoodie".' },
+        currentOptions: {
+          type: 'array',
+          description: 'Current options of the item, used only to tell apart several lines of the same product. Empty if not needed.',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, value: { type: 'string' } },
+            required: ['name', 'value'],
+            additionalProperties: false,
+          },
+        },
+        quantity: {
+          anyOf: [{ type: 'integer' }, { type: 'null' }],
+          description: 'How many to remove. null removes the whole item.',
+        },
+      },
+      required: ['productId', 'currentOptions', 'quantity'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'getRecommendations',
+    description:
+      "Suggests up to 2 available catalog products that go well with the customer's current cart. Each product is only ever suggested once per session, so a suggestion the customer declined will not come back. Returns an empty list when there is nothing new to suggest; then suggest nothing.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'applyPromotion',
+    description:
+      "Checks or applies the shop's promotions. With promotionId null, returns the promotions the current cart qualifies for (nothing is applied). With a promotionId from that list, applies it to the cart, replacing any promotion already applied; only one promotion applies at a time. Any other id or code the customer gives is not a valid promotion and will be rejected. Returns the updated cart.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        promotionId: {
+          anyOf: [{ type: 'string' }, { type: 'null' }],
+          description: 'Promotion id to apply, exactly as returned by this tool. null to list eligible promotions.',
+        },
+      },
+      required: ['promotionId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'setPickupDetails',
+    description:
+      "Sets the order up for in-store pickup and saves the customer's pickup details. Pass only what the customer has just told you; use null for anything they didn't give, which leaves it unchanged. Set noPickupTimeNeeded to true when the customer says they don't need a specific pickup time. Returns what is still missing before checkout.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        customerName: {
+          anyOf: [{ type: 'string' }, { type: 'null' }],
+          description: 'Name for the pickup, exactly as the customer gave it. null if not given now.',
+        },
+        pickupTime: {
+          anyOf: [{ type: 'string' }, { type: 'null' }],
+          description: 'Pickup date and 24-hour time in shop-local time, formatted YYYY-MM-DDTHH:MM (for example 2026-11-28T14:30). Work it out from the current date in <order_state>. null if not given now.',
+        },
+        noPickupTimeNeeded: {
+          type: 'boolean',
+          description: 'true only when the customer says they do not need a specific pickup time.',
+        },
+      },
+      required: ['customerName', 'pickupTime', 'noPickupTimeNeeded'],
+      additionalProperties: false,
+    },
+  },
 ];
+
+const MAX_NAME_LENGTH = 80;
+
+const MAX_RECOMMENDATIONS = 2;
+// Which categories pair well with each category, best match first.
+const RELATED_CATEGORIES = {
+  Clothing: ['Accessories', 'Clothing'],
+  Accessories: ['Clothing', 'Accessories'],
+  Kitchen: ['Kitchen', 'Desk'],
+  Desk: ['Desk', 'Kitchen'],
+  Home: ['Home', 'Kitchen'],
+};
 
 // Thrown for bad tool input; the message is sent back to Claude.
 class ToolInputError extends Error {}
@@ -146,11 +242,38 @@ function sameOptions(a, b) {
 }
 
 function cartSummary(order, currency) {
+  const subtotal = order.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const { promotionId, name, amount } = order.discount;
   return {
     currency,
-    items: order.items.map(({ name, quantity, unitPrice, options }) => ({ name, quantity, unitPrice, options })),
+    items: order.items.map(({ name: itemName, quantity, unitPrice, options }) => ({ name: itemName, quantity, unitPrice, options })),
+    subtotal: Math.round(subtotal * 100) / 100,
+    discount: promotionId ? { promotionId, name, amount } : null,
     total: order.total,
   };
+}
+
+const NO_DISCOUNT = { promotionId: null, amount: 0 };
+
+// Re-checks the applied promotion against the current cart. Removes it if it is no
+// longer active or eligible, otherwise updates the amount. Returns the removed name, if any.
+async function refreshAppliedPromotion(order) {
+  const { promotionId, name } = order.discount;
+  if (!promotionId) return null;
+
+  const [promotions, catalog] = await Promise.all([readActivePromotions(), readCatalog()]);
+  const promotion = promotions.find((entry) => entry.id === promotionId);
+  const productsById = new Map(catalog.products.map((product) => [product.id, product]));
+  const check = promotion ? evaluatePromotion(promotion, order, productsById) : { eligible: false };
+
+  if (check.eligible) {
+    order.discount = { promotionId, name: promotion.name, amount: check.amount };
+    recalculateTotal(order);
+    return null;
+  }
+  order.discount = { ...NO_DISCOUNT };
+  recalculateTotal(order);
+  return name;
 }
 
 async function addItemToCart({ productId, quantity, options = [] }, { order }) {
@@ -263,7 +386,173 @@ async function modifyItem({ productId, currentOptions = [], newQuantity = null, 
   };
 }
 
-const TOOL_HANDLERS = { getCatalog, addItemToCart, modifyItem };
+async function removeItem({ productId, currentOptions = [], quantity = null }, { order }) {
+  if (order.status !== 'draft') {
+    throw new ToolInputError('This order can no longer be changed.');
+  }
+  if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1)) {
+    throw new ToolInputError('Quantity to remove must be a whole number of 1 or more, or null to remove the whole item.');
+  }
+
+  const matches = order.items.filter((item) => item.productId === productId && matchesOptions(item, currentOptions));
+  if (matches.length === 0) {
+    throw new ToolInputError(`No matching "${productId}" item is in the cart.`);
+  }
+  if (matches.length > 1) {
+    return {
+      status: 'needs_clarification',
+      instruction: 'Nothing was removed. Ask the customer which of these items they mean, then call again with currentOptions.',
+      matchingItems: matches.map(({ name, quantity: qty, options }) => ({ name, quantity: qty, options })),
+    };
+  }
+
+  const item = matches[0];
+  const removedQuantity = quantity === null ? item.quantity : Math.min(quantity, item.quantity);
+  const removedEntirely = removedQuantity === item.quantity;
+  if (removedEntirely) {
+    order.items.splice(order.items.indexOf(item), 1);
+  } else {
+    item.quantity -= removedQuantity;
+  }
+  recalculateTotal(order);
+
+  const { currency } = await readCatalog();
+  return {
+    status: removedEntirely ? 'removed' : 'reduced',
+    item: item.name,
+    options: item.options,
+    removedQuantity,
+    remainingQuantity: removedEntirely ? 0 : item.quantity,
+    cart: cartSummary(order, currency),
+  };
+}
+
+// Picks real, available catalog products related to the cart's categories,
+// skipping anything already in the cart or suggested before in this session.
+async function getRecommendations(_input, { order }) {
+  if (order.items.length === 0) {
+    return { recommendations: [], reason: 'The cart is empty.' };
+  }
+
+  const catalog = await readCatalog();
+  const productsById = new Map(catalog.products.map((product) => [product.id, product]));
+  const cartIds = new Set(order.items.map((item) => item.productId));
+  const excluded = new Set([...cartIds, ...order.suggestedProductIds]);
+
+  // Related categories in order of relevance, starting from the most recently added item.
+  const categoryRank = [];
+  for (const item of [...order.items].reverse()) {
+    const category = productsById.get(item.productId)?.category;
+    for (const related of RELATED_CATEGORIES[category] ?? [category]) {
+      if (related && !categoryRank.includes(related)) categoryRank.push(related);
+    }
+  }
+
+  const candidates = catalog.products.filter(
+    (product) =>
+      AVAILABLE_STATUSES.includes(product.availability) &&
+      !excluded.has(product.id) &&
+      categoryRank.includes(product.category),
+  );
+  candidates.sort((a, b) => categoryRank.indexOf(a.category) - categoryRank.indexOf(b.category));
+  const picks = candidates.slice(0, MAX_RECOMMENDATIONS);
+
+  order.suggestedProductIds.push(...picks.map((product) => product.id));
+
+  return {
+    currency: catalog.currency,
+    recommendations: picks.map(({ id, name, category, description, price, options, availability }) => ({
+      id, name, category, description, price, options, availability,
+    })),
+  };
+}
+
+// Lists eligible active promotions, or applies one. Unknown, inactive and ineligible
+// promotions are all rejected; customer-supplied codes are never accepted on their own.
+async function applyPromotion({ promotionId = null }, { order }) {
+  const [promotions, catalog] = await Promise.all([readActivePromotions(), readCatalog()]);
+  const productsById = new Map(catalog.products.map((product) => [product.id, product]));
+
+  if (promotionId === null) {
+    const eligible = promotions
+      .map((promotion) => ({ promotion, check: evaluatePromotion(promotion, order, productsById) }))
+      .filter(({ check }) => check.eligible)
+      .map(({ promotion, check }) => ({ promotionId: promotion.id, name: promotion.name, rule: promotion.rule, discountAmount: check.amount }));
+    return {
+      currency: catalog.currency,
+      eligiblePromotions: eligible,
+      applied: order.discount.promotionId ? { promotionId: order.discount.promotionId, name: order.discount.name } : null,
+    };
+  }
+
+  if (order.status !== 'draft') {
+    throw new ToolInputError('This order can no longer be changed.');
+  }
+  // The same answer for unknown and inactive ids, so inactive promotions are never revealed.
+  const promotion = promotions.find((entry) => entry.id === String(promotionId).trim());
+  if (!promotion) {
+    throw new ToolInputError(`"${promotionId}" is not a valid promotion or code. Do not apply any discount for it.`);
+  }
+  const check = evaluatePromotion(promotion, order, productsById);
+  if (!check.eligible) {
+    throw new ToolInputError(`The cart doesn't qualify for ${promotion.name} yet. ${check.reason}`);
+  }
+
+  const replaced = order.discount.promotionId && order.discount.promotionId !== promotion.id ? order.discount.name : null;
+  order.discount = { promotionId: promotion.id, name: promotion.name, amount: check.amount };
+  recalculateTotal(order);
+  return {
+    status: 'applied',
+    promotion: { promotionId: promotion.id, name: promotion.name, rule: promotion.rule, discountAmount: check.amount },
+    replaced,
+    cart: cartSummary(order, catalog.currency),
+  };
+}
+
+// Chooses pickup and saves the name and optional pickup time. null leaves a field unchanged.
+async function setPickupDetails({ customerName = null, pickupTime = null, noPickupTimeNeeded = false }, { order }) {
+  if (order.status !== 'draft') {
+    throw new ToolInputError('This order can no longer be changed.');
+  }
+
+  let name = null;
+  if (customerName !== null) {
+    name = String(customerName).trim().replace(/\s+/g, ' ');
+    if (name.length === 0 || name.length > MAX_NAME_LENGTH || /[\p{Cc}<>]/u.test(name)) {
+      throw new ToolInputError(`The name must be 1 to ${MAX_NAME_LENGTH} characters of plain text. Ask the customer for it again.`);
+    }
+  }
+
+  let time = null;
+  if (pickupTime !== null) {
+    const business = await readBusiness();
+    const problem = checkPickupTime(String(pickupTime).trim(), business);
+    if (problem) {
+      throw new ToolInputError(`${problem} Nothing was saved. Ask the customer for a different time.`);
+    }
+    time = String(pickupTime).trim();
+  }
+
+  // Validation passed for everything given, so save it all together.
+  order.orderType = 'pickup';
+  if (name !== null) order.customer.name = name;
+  if (time !== null) {
+    order.pickup = { time, timeAnswered: true };
+  } else if (noPickupTimeNeeded) {
+    order.pickup = { time: null, timeAnswered: true };
+  }
+  order.updatedAt = new Date().toISOString();
+
+  return {
+    status: 'saved',
+    orderType: order.orderType,
+    customerName: order.customer.name,
+    pickupTime: order.pickup.time ?? (order.pickup.timeAnswered ? 'any time during opening hours' : null),
+    stillMissing: missingCheckoutDetails(order),
+  };
+}
+
+const TOOL_HANDLERS = { getCatalog, addItemToCart, modifyItem, removeItem, getRecommendations, applyPromotion, setPickupDetails };
 
 function toolResult(toolUse, content, isError = false) {
   return { type: 'tool_result', tool_use_id: toolUse.id, content, ...(isError && { is_error: true }) };
@@ -278,6 +567,14 @@ export async function runTool(toolUse, context) {
   }
   try {
     const result = await handler(toolUse.input, context);
+    // Any cart change can make an applied promotion invalid, so re-check it every time.
+    const removedPromotion = context?.order ? await refreshAppliedPromotion(context.order) : null;
+    if (result.cart) {
+      result.cart = cartSummary(context.order, result.cart.currency);
+    }
+    if (removedPromotion) {
+      result.promotionRemoved = `${removedPromotion} no longer applies to this cart and was removed.`;
+    }
     return toolResult(toolUse, JSON.stringify(result));
   } catch (error) {
     if (error instanceof ToolInputError) {

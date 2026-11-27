@@ -16,15 +16,30 @@ export function createOrderState() {
   const now = new Date().toISOString();
   return {
     items: [], // { productId, name, unitPrice, quantity, options: { size: 'M', ... } }
-    orderType: null, // allowed values not decided yet
+    orderType: null, // 'pickup' once chosen; pickup is the only order type for now
     customer: { name: null, email: null, phone: null, address: null },
+    // time: 'YYYY-MM-DDTHH:MM' in shop-local time, or null.
+    // timeAnswered: true once the customer gave a time or said they don't need one.
+    pickup: { time: null, timeAnswered: false },
     discount: { promotionId: null, amount: 0 },
     total: 0,
     confirmed: false,
     status: 'draft',
+    suggestedProductIds: [], // recommended once already; never suggested again
     createdAt: now,
     updatedAt: now,
   };
+}
+
+// What is still needed before checkout. Required items block checkout; optional ones
+// are asked once and then left alone.
+export function missingCheckoutDetails(order) {
+  const missing = [];
+  if (order.items.length === 0) missing.push({ field: 'items', required: true });
+  if (order.orderType !== 'pickup') missing.push({ field: 'orderType', required: true });
+  if (!order.customer.name) missing.push({ field: 'customerName', required: true });
+  if (!order.pickup.timeAnswered) missing.push({ field: 'pickupTime', required: false });
+  return missing;
 }
 
 // Items total minus the discount, never below zero, rounded to cents.
