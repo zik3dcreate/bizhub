@@ -1,8 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { missingCheckoutDetails, recalculateTotal } from './orderState.js';
+import { formatDeliveryAddress, missingCheckoutDetails } from './orderState.js';
 import { checkPickupTime, readBusiness } from './pickup.js';
 import { evaluatePromotion, readActivePromotions } from './promotions.js';
+import { refreshOrderTotals } from './pricing.js';
+import { buildOrderSummary } from './orderSummary.js';
+import { isExplicitConfirmation, newOrderId, saveOrder, summaryFingerprint } from './checkout.js';
 
 const CATALOG_PATH = path.join(process.cwd(), 'data', 'catalog.json');
 // Items a customer can buy now. "out_of_stock" items are left out.
@@ -171,7 +174,76 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'setDeliveryDetails',
+    description:
+      "Sets the order up for delivery and saves the customer's delivery details. Pass each value exactly as the customer gave it; use null for anything they didn't give, which leaves it unchanged. Never fill in or guess a value, such as a city from a postal code. Set noUnit to true only if the customer says there is no apartment or unit, and noInstructions to true only if they say they have no delivery instructions. Returns what is still missing before checkout.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        customerName: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Name for the delivery. null if not given now.' },
+        phone: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Phone number. null if not given now.' },
+        street: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Street address with house or building number, e.g. "42 Elm Street". null if not given now.' },
+        unit: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Apartment, unit or suite. null if not given now.' },
+        city: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'City or town. null if not given now.' },
+        postalCode: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Postal or ZIP code. null if not given now.' },
+        instructions: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Delivery instructions, e.g. "Leave at the side door". null if not given now.' },
+        noUnit: { type: 'boolean', description: 'true only when the customer says there is no apartment or unit.' },
+        noInstructions: { type: 'boolean', description: 'true only when the customer says they have no delivery instructions.' },
+      },
+      required: ['customerName', 'phone', 'street', 'unit', 'city', 'postalCode', 'instructions', 'noUnit', 'noInstructions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'confirmDeliveryAddress',
+    description:
+      "Records that the customer explicitly confirmed their delivery address. Call it only when the customer's latest message clearly says the address you read back is correct (for example \"yes, that's right\"). Never call it on your own, on an unclear reply, or in the same reply where you read the address back. Pass the address exactly as you read it back. If the customer corrects anything, save the correction with setDeliveryDetails instead and read the new address back.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        address: { type: 'string', description: 'The full address exactly as read back to the customer.' },
+      },
+      required: ['address'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'getOrderSummary',
+    description:
+      'Returns the complete order summary before checkout: items with quantities and customizations, fulfillment details, the applied promotion, and the calculated subtotal, tax, delivery fee and total. Includes summaryText, which must be shown to the customer exactly as written, and readyForCheckout with anything still missing.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'placeOrder',
+    description:
+      "Places and saves the order. Call it only when the customer's latest message explicitly confirms the final summary you showed in your previous reply, such as \"yes, place my order\". The server checks the customer's actual message and rejects anything ambiguous, so never call it on a maybe, a question, or a yes with changes. If it is rejected, follow the reason it gives. Returns the order number.",
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    },
+  },
 ];
+
+// Rules for each delivery text field: [max length, extra check or null, error hint].
+const DELIVERY_FIELD_RULES = {
+  street: [120, (value) => /\p{L}/u.test(value) && /\d/.test(value), 'a street address with a house or building number'],
+  unit: [20, null, 'an apartment or unit of up to 20 characters'],
+  city: [60, (value) => /^[\p{L}][\p{L}\s.'-]*$/u.test(value), 'a city name'],
+  postalCode: [12, (value) => /^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(value), 'a postal code of letters, numbers, spaces or hyphens'],
+  instructions: [300, null, 'instructions of up to 300 characters'],
+};
 
 const MAX_NAME_LENGTH = 80;
 
@@ -241,39 +313,19 @@ function sameOptions(a, b) {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
+// Cart contents plus the money figures from backend/pricing.js. runTool rebuilds this
+// after refreshOrderTotals, so the figures Claude sees are always freshly calculated.
 function cartSummary(order, currency) {
-  const subtotal = order.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const { promotionId, name, amount } = order.discount;
+  const totals = order.totals;
   return {
-    currency,
-    items: order.items.map(({ name: itemName, quantity, unitPrice, options }) => ({ name: itemName, quantity, unitPrice, options })),
-    subtotal: Math.round(subtotal * 100) / 100,
-    discount: promotionId ? { promotionId, name, amount } : null,
+    currency: totals?.currency ?? currency,
+    items: order.items.map(({ name, quantity, unitPrice, options }) => ({ name, quantity, unitPrice, options })),
+    subtotal: totals?.subtotal ?? null,
+    discount: totals?.discount ?? null,
+    tax: totals?.tax ?? null,
+    deliveryFee: totals?.deliveryFee ?? null,
     total: order.total,
   };
-}
-
-const NO_DISCOUNT = { promotionId: null, amount: 0 };
-
-// Re-checks the applied promotion against the current cart. Removes it if it is no
-// longer active or eligible, otherwise updates the amount. Returns the removed name, if any.
-async function refreshAppliedPromotion(order) {
-  const { promotionId, name } = order.discount;
-  if (!promotionId) return null;
-
-  const [promotions, catalog] = await Promise.all([readActivePromotions(), readCatalog()]);
-  const promotion = promotions.find((entry) => entry.id === promotionId);
-  const productsById = new Map(catalog.products.map((product) => [product.id, product]));
-  const check = promotion ? evaluatePromotion(promotion, order, productsById) : { eligible: false };
-
-  if (check.eligible) {
-    order.discount = { promotionId, name: promotion.name, amount: check.amount };
-    recalculateTotal(order);
-    return null;
-  }
-  order.discount = { ...NO_DISCOUNT };
-  recalculateTotal(order);
-  return name;
 }
 
 async function addItemToCart({ productId, quantity, options = [] }, { order }) {
@@ -309,7 +361,6 @@ async function addItemToCart({ productId, quantity, options = [] }, { order }) {
   } else {
     order.items.push({ productId: product.id, name: product.name, unitPrice: product.price, quantity, options: resolved });
   }
-  recalculateTotal(order);
 
   return {
     status: 'added',
@@ -374,7 +425,6 @@ async function modifyItem({ productId, currentOptions = [], newQuantity = null, 
     duplicate.quantity += item.quantity;
     order.items.splice(order.items.indexOf(item), 1);
   }
-  recalculateTotal(order);
 
   return {
     status: 'modified',
@@ -414,7 +464,6 @@ async function removeItem({ productId, currentOptions = [], quantity = null }, {
   } else {
     item.quantity -= removedQuantity;
   }
-  recalculateTotal(order);
 
   const { currency } = await readCatalog();
   return {
@@ -500,7 +549,6 @@ async function applyPromotion({ promotionId = null }, { order }) {
 
   const replaced = order.discount.promotionId && order.discount.promotionId !== promotion.id ? order.discount.name : null;
   order.discount = { promotionId: promotion.id, name: promotion.name, amount: check.amount };
-  recalculateTotal(order);
   return {
     status: 'applied',
     promotion: { promotionId: promotion.id, name: promotion.name, rule: promotion.rule, discountAmount: check.amount },
@@ -552,7 +600,197 @@ async function setPickupDetails({ customerName = null, pickupTime = null, noPick
   };
 }
 
-const TOOL_HANDLERS = { getCatalog, addItemToCart, modifyItem, removeItem, getRecommendations, applyPromotion, setPickupDetails };
+// Trims and collapses spaces; rejects control characters and angle brackets.
+function cleanText(value, label, maxLength, extraCheck, hint) {
+  const text = String(value).trim().replace(/\s+/g, ' ');
+  const plain = !/[\p{Cc}<>]/u.test(text);
+  if (text.length === 0 || text.length > maxLength || !plain || (extraCheck && !extraCheck(text))) {
+    throw new ToolInputError(`That ${label} entry doesn't look right; it should be ${hint}. Nothing was saved. Ask the customer for it again.`);
+  }
+  return text;
+}
+
+// A phone number with 7 to 15 digits, allowing +, spaces, dots, hyphens and brackets.
+function cleanPhone(value) {
+  const text = String(value).trim().replace(/\s+/g, ' ');
+  const digits = text.replace(/\D/g, '');
+  if (!/^\+?[\d\s().-]+$/.test(text) || digits.length < 7 || digits.length > 15) {
+    throw new ToolInputError("The phone number doesn't look right; it should have 7 to 15 digits. Nothing was saved. Ask the customer for it again.");
+  }
+  return text;
+}
+
+// Chooses delivery and saves the details given. null leaves a field unchanged.
+async function setDeliveryDetails(input, { order }) {
+  if (order.status !== 'draft') {
+    throw new ToolInputError('This order can no longer be changed.');
+  }
+  const { customerName = null, phone = null, noUnit = false, noInstructions = false } = input;
+
+  // Validate everything first, so nothing is saved if any value is wrong.
+  const updates = {};
+  if (customerName !== null) {
+    updates.name = cleanText(customerName, 'name', MAX_NAME_LENGTH, null, `1 to ${MAX_NAME_LENGTH} characters of plain text`);
+  }
+  if (phone !== null) updates.phone = cleanPhone(phone);
+  for (const [field, [maxLength, check, hint]] of Object.entries(DELIVERY_FIELD_RULES)) {
+    if (input[field] !== null && input[field] !== undefined) {
+      updates[field] = cleanText(input[field], field === 'postalCode' ? 'postal code' : field, maxLength, check, hint);
+    }
+  }
+
+  order.orderType = 'delivery';
+  if (updates.name) order.customer.name = updates.name;
+  if (updates.phone) order.customer.phone = updates.phone;
+  const { delivery } = order;
+  const addressBefore = JSON.stringify([delivery.street, delivery.unit, delivery.unitAnswered, delivery.city, delivery.postalCode]);
+  for (const field of ['street', 'city', 'postalCode']) {
+    if (updates[field]) delivery[field] = updates[field];
+  }
+  if (updates.unit) Object.assign(delivery, { unit: updates.unit, unitAnswered: true });
+  else if (noUnit) Object.assign(delivery, { unit: null, unitAnswered: true });
+  if (updates.instructions) Object.assign(delivery, { instructions: updates.instructions, instructionsAnswered: true });
+  else if (noInstructions) Object.assign(delivery, { instructions: null, instructionsAnswered: true });
+
+  // Any change to the address needs a fresh confirmation from the customer.
+  const addressAfter = JSON.stringify([delivery.street, delivery.unit, delivery.unitAnswered, delivery.city, delivery.postalCode]);
+  if (addressAfter !== addressBefore) {
+    delivery.addressConfirmed = false;
+    delivery.addressChangedAtTurn = order.chatTurns;
+  }
+  order.customer.address = formatDeliveryAddress(delivery);
+  order.updatedAt = new Date().toISOString();
+
+  const addressToConfirm = delivery.addressConfirmed ? null : formatDeliveryAddress(delivery);
+  return {
+    status: 'saved',
+    orderType: order.orderType,
+    customerName: order.customer.name,
+    phone: order.customer.phone,
+    delivery: {
+      street: delivery.street,
+      unit: delivery.unit ?? (delivery.unitAnswered ? 'none' : null),
+      city: delivery.city,
+      postalCode: delivery.postalCode,
+      instructions: delivery.instructions ?? (delivery.instructionsAnswered ? 'none' : null),
+    },
+    addressConfirmed: delivery.addressConfirmed,
+    ...(addressToConfirm && {
+      addressToConfirm,
+      instruction: 'Read this address back to the customer exactly as written and ask them to confirm it or correct it. Do not confirm it yourself.',
+    }),
+    stillMissing: missingCheckoutDetails(order),
+  };
+}
+
+// Records the customer's explicit confirmation of the delivery address. Only accepted
+// in a later message than the last address change, so the customer has seen it read back,
+// and only for the exact address currently saved.
+async function confirmDeliveryAddress({ address }, { order }) {
+  if (order.status !== 'draft') {
+    throw new ToolInputError('This order can no longer be changed.');
+  }
+  const { delivery } = order;
+  if (order.orderType !== 'delivery') {
+    throw new ToolInputError('This is not a delivery order.');
+  }
+  const current = formatDeliveryAddress(delivery);
+  if (!current) {
+    throw new ToolInputError('The delivery address is not complete yet. Collect the missing parts first.');
+  }
+  if (delivery.addressConfirmed) {
+    return { status: 'already_confirmed', address: current };
+  }
+  if (delivery.addressChangedAtTurn !== null && order.chatTurns <= delivery.addressChangedAtTurn) {
+    throw new ToolInputError(`Not confirmed. The customer has not seen the address yet. Read it back exactly ("${current}") and wait for their reply.`);
+  }
+  if (String(address).trim() !== current) {
+    throw new ToolInputError(`Not confirmed. The saved address is "${current}". Read that back to the customer and ask them to confirm it.`);
+  }
+
+  delivery.addressConfirmed = true;
+  order.updatedAt = new Date().toISOString();
+  return { status: 'confirmed', address: current, stillMissing: missingCheckoutDetails(order) };
+}
+
+// Read-only: recalculates totals in code, then builds the summary from saved order state.
+async function getOrderSummary(_input, { order }) {
+  if (order.status !== 'draft') {
+    throw new ToolInputError(`This order has already been placed (order number ${order.orderId}).`);
+  }
+  await refreshOrderTotals(order);
+  const { text, ...summary } = await buildOrderSummary(order);
+
+  // Remember that this exact final summary was shown in this turn. A different summary
+  // starts a fresh record, so an earlier confirmation can't carry over to it.
+  if (summary.readyForCheckout) {
+    const fingerprint = summaryFingerprint(summary);
+    const review = order.summaryReview;
+    if (review.fingerprint !== fingerprint) {
+      order.summaryReview = { fingerprint, shownAtTurns: [] };
+    }
+    if (!order.summaryReview.shownAtTurns.includes(order.chatTurns)) {
+      order.summaryReview.shownAtTurns.push(order.chatTurns);
+    }
+  }
+
+  return {
+    ...summary,
+    summaryText: text,
+    instruction: summary.readyForCheckout
+      ? 'Show summaryText to the customer exactly as written. Then ask them to reply "yes, place my order" to confirm, or tell you what to change. Do not place the order in this reply.'
+      : 'Required details are missing (see missing). Collect them before showing the summary as final.',
+  };
+}
+
+// The confirmation gate (see backend/checkout.js). Saves and finalizes the order only when
+// every check passes; otherwise nothing is saved.
+async function placeOrder(_input, { order, customerMessage }) {
+  if (order.status !== 'draft') {
+    throw new ToolInputError(`This order has already been placed (order number ${order.orderId}).`);
+  }
+  await refreshOrderTotals(order);
+  const { text, ...summary } = await buildOrderSummary(order);
+
+  if (!summary.readyForCheckout) {
+    throw new ToolInputError('Not placed. Required details are still missing; collect them first.');
+  }
+  const review = order.summaryReview;
+  if (review.fingerprint !== summaryFingerprint(summary)) {
+    throw new ToolInputError('Not placed. The order changed since the customer last saw the summary, or no final summary was shown. Call getOrderSummary, show it, and ask them to confirm.');
+  }
+  if (!review.shownAtTurns.includes(order.chatTurns - 1)) {
+    throw new ToolInputError('Not placed. The customer must confirm in the message right after seeing the final summary. Show the summary again with getOrderSummary and ask them to confirm.');
+  }
+  if (!isExplicitConfirmation(customerMessage)) {
+    throw new ToolInputError('Not placed. The customer\'s reply is not an explicit confirmation. Ask them to reply "yes, place my order" if everything in the summary is correct, or to tell you what to change.');
+  }
+
+  const orderId = newOrderId();
+  const placedAt = new Date().toISOString();
+  await saveOrder({ orderId, placedAt, status: 'confirmed', ...summary, summaryText: text });
+
+  // Saved successfully, so finalize. Confirmed orders can no longer be changed.
+  order.orderId = orderId;
+  order.confirmed = true;
+  order.status = 'confirmed';
+  order.updatedAt = placedAt;
+  return { status: 'placed', orderId, total: summary.totals.total, currency: summary.totals.currency };
+}
+
+const TOOL_HANDLERS = {
+  getCatalog,
+  addItemToCart,
+  modifyItem,
+  removeItem,
+  getRecommendations,
+  applyPromotion,
+  setPickupDetails,
+  setDeliveryDetails,
+  confirmDeliveryAddress,
+  getOrderSummary,
+  placeOrder,
+};
 
 function toolResult(toolUse, content, isError = false) {
   return { type: 'tool_result', tool_use_id: toolUse.id, content, ...(isError && { is_error: true }) };
@@ -567,13 +805,14 @@ export async function runTool(toolUse, context) {
   }
   try {
     const result = await handler(toolUse.input, context);
-    // Any cart change can make an applied promotion invalid, so re-check it every time.
-    const removedPromotion = context?.order ? await refreshAppliedPromotion(context.order) : null;
+    // Recalculate totals in code after every tool call. This also re-checks the promotion,
+    // since any cart change can make it invalid.
+    const problems = context?.order ? await refreshOrderTotals(context.order) : [];
     if (result.cart) {
       result.cart = cartSummary(context.order, result.cart.currency);
     }
-    if (removedPromotion) {
-      result.promotionRemoved = `${removedPromotion} no longer applies to this cart and was removed.`;
+    if (problems.length > 0) {
+      result.totalsNotice = problems.join(' ');
     }
     return toolResult(toolUse, JSON.stringify(result));
   } catch (error) {

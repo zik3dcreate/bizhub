@@ -2,8 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { TOOLS, runTool } from './tools.js';
-import { missingCheckoutDetails } from './orderState.js';
+import { formatDeliveryAddress, missingCheckoutDetails } from './orderState.js';
 import { describeLocalTime } from './pickup.js';
+import { refreshOrderTotals } from './pricing.js';
 
 // Current recommended model; override with CLAUDE_MODEL in .env.
 const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -59,27 +60,55 @@ function extractText(response) {
     .trim();
 }
 
-// Returns { status: 'ok' | 'refusal' | 'truncated' | 'empty', text }.
 // The session's current order, so Claude knows what's already saved and asks only for
-// what's missing. Rebuilt on every request because tools change it.
+// what's missing. Rebuilt on every request because tools change it. All money figures
+// come from backend/pricing.js; Claude only reads them.
 function orderStateBlock(order) {
   const now = describeLocalTime(new Date());
+  const totals = order.totals;
   const state = {
     currentShopTime: `${now.weekday} ${now.stamp}`,
     items: order.items.map(({ name, quantity, unitPrice, options }) => ({ name, quantity, unitPrice, options })),
-    discount: order.discount.promotionId ? { name: order.discount.name, amount: order.discount.amount } : null,
-    total: order.total,
+    totals: totals && {
+      currency: totals.currency,
+      subtotal: totals.subtotal,
+      discount: totals.discount && { name: totals.discount.name, amount: totals.discount.amount },
+      tax: totals.tax,
+      taxRatePercent: totals.taxRatePercent,
+      deliveryFee: totals.deliveryFee,
+      total: totals.total,
+    },
     orderType: order.orderType,
     customerName: order.customer.name,
-    pickupTime: order.pickup.time ?? (order.pickup.timeAnswered ? 'any time during opening hours' : null),
+    ...(order.orderType === 'pickup' && {
+      pickupTime: order.pickup.time ?? (order.pickup.timeAnswered ? 'any time during opening hours' : null),
+    }),
+    ...(order.orderType === 'delivery' && {
+      phone: order.customer.phone,
+      delivery: {
+        street: order.delivery.street,
+        apartmentOrUnit: order.delivery.unit ?? (order.delivery.unitAnswered ? 'none' : null),
+        city: order.delivery.city,
+        postalCode: order.delivery.postalCode,
+        instructions: order.delivery.instructions ?? (order.delivery.instructionsAnswered ? 'none' : null),
+        fullAddress: formatDeliveryAddress(order.delivery),
+        addressConfirmed: order.delivery.addressConfirmed,
+      },
+    }),
     missingBeforeCheckout: missingCheckoutDetails(order),
   };
   return { type: 'text', text: `<order_state>\n${JSON.stringify(state)}\n</order_state>` };
 }
 
+// Returns { status: 'ok' | 'refusal' | 'truncated' | 'empty', text }.
 // Throws the SDK's typed errors (Anthropic.APIError subclasses) on API failures.
 // order is the session's order state, which cart tools update.
 export async function getChatReply(message, conversationHistory, order) {
+  // Each customer message is a new turn; address confirmation must come in a later turn
+  // than the address change, so the customer has seen it read back.
+  order.chatTurns += 1;
+  // Start from freshly calculated totals, in case catalog prices or promotions changed.
+  await refreshOrderTotals(order);
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const fallbackOptions = FALLBACK_MODELS.includes(model)
     ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
@@ -114,7 +143,12 @@ export async function getChatReply(message, conversationHistory, order) {
     // Send back the full assistant content (thinking blocks included) unchanged.
     messages.push({ role: 'assistant', content: response.content });
     const toolUses = response.content.filter((block) => block.type === 'tool_use');
-    const toolResults = await Promise.all(toolUses.map((toolUse) => runTool(toolUse, { order })));
+    // Run tools one at a time, in order, so a cart change can never interleave with the
+    // confirmation gate. customerMessage is the customer's own words for this turn.
+    const toolResults = [];
+    for (const toolUse of toolUses) {
+      toolResults.push(await runTool(toolUse, { order, customerMessage: message }));
+    }
     messages.push({ role: 'user', content: toolResults });
   }
 

@@ -512,6 +512,8 @@ address {
   font-size: 1rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  /* Keep line breaks, e.g. in the order summary */
+  white-space: pre-line;
 }
 
 .chat-message-user {

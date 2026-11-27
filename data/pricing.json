@@ -1,0 +1,6 @@
+{
+  "note": "Sample values. Replace taxRatePercent, deliveryFee and freeDeliveryMinimum with your real figures before launch.",
+  "taxRatePercent": 8,
+  "deliveryFee": 5.00,
+  "freeDeliveryMinimum": 75.00
+}
