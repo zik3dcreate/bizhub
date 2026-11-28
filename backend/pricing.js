@@ -9,6 +9,7 @@ import { evaluatePromotion, percentOfCents, readActivePromotions, toCents } from
 const CATALOG_PATH = path.join(process.cwd(), 'data', 'catalog.json');
 const PRICING_PATH = path.join(process.cwd(), 'data', 'pricing.json');
 const NO_DISCOUNT = { promotionId: null, amount: 0 };
+const AVAILABLE_STATUSES = ['in_stock', 'low_stock'];
 
 const readJson = async (filePath) => JSON.parse(await fs.readFile(filePath, 'utf8'));
 const dollars = (cents) => cents / 100;
@@ -16,14 +17,21 @@ const dollars = (cents) => cents / 100;
 // Pure calculation, no side effects. Same inputs always give the same result.
 // Returns totals in dollars plus any problems found (missing products, dropped promotion).
 export function calculateOrderTotals(order, catalog, activePromotions, pricing) {
-  const productsById = new Map(catalog.products.map((product) => [product.id, product]));
+  // Only products that can be bought now are priced or count toward promotions.
+  const productsById = new Map(
+    catalog.products
+      .filter((product) => AVAILABLE_STATUSES.includes(product.availability))
+      .map((product) => [product.id, product]),
+  );
   const problems = [];
 
   const lines = [];
+  const unavailableItems = [];
   for (const item of order.items) {
     const product = productsById.get(item.productId);
     if (!product) {
-      problems.push(`${item.name} is no longer in the catalog and is not included in the total.`);
+      unavailableItems.push({ productId: item.productId, name: item.name, quantity: item.quantity, options: item.options });
+      problems.push(`${item.name} is no longer available, so it isn't in the total. It must be removed before checkout.`);
       continue;
     }
     const unitCents = toCents(product.price);
@@ -69,6 +77,8 @@ export function calculateOrderTotals(order, catalog, activePromotions, pricing) 
       tax: dollars(taxCents),
       deliveryFee: order.orderType === 'delivery' ? dollars(deliveryFeeCents) : null,
       total: dollars(totalCents),
+      // Cart items that went out of stock or left the catalog. These block checkout.
+      unavailableItems,
     },
     problems,
   };

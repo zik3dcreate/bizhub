@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
-import { TOOLS, runTool } from './tools.js';
+import { TOOLS, revalidatePickupTime, runTool } from './tools.js';
 import { formatDeliveryAddress, missingCheckoutDetails } from './orderState.js';
 import { describeLocalTime } from './pickup.js';
 import { refreshOrderTotals } from './pricing.js';
@@ -77,6 +77,7 @@ function orderStateBlock(order) {
       taxRatePercent: totals.taxRatePercent,
       deliveryFee: totals.deliveryFee,
       total: totals.total,
+      unavailableItems: totals.unavailableItems?.map(({ name, quantity }) => ({ name, quantity })) ?? [],
     },
     orderType: order.orderType,
     customerName: order.customer.name,
@@ -107,7 +108,9 @@ export async function getChatReply(message, conversationHistory, order) {
   // Each customer message is a new turn; address confirmation must come in a later turn
   // than the address change, so the customer has seen it read back.
   order.chatTurns += 1;
-  // Start from freshly calculated totals, in case catalog prices or promotions changed.
+  // Start from fresh data: a saved pickup time may have passed, and catalog prices,
+  // stock or promotions may have changed.
+  await revalidatePickupTime(order);
   await refreshOrderTotals(order);
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const fallbackOptions = FALLBACK_MODELS.includes(model)

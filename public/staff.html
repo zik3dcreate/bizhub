@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Staff dashboard | BizAgent</title>
+  <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script src="staff.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/">
+        <img src="images/logo.svg" alt="" width="40" height="40">
+        <span>BizAgent</span>
+      </a>
+      <p class="staff-label">Staff dashboard</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero staff-banner" aria-labelledby="staff-title">
+      <div class="container">
+        <h1 id="staff-title">Orders</h1>
+        <p>Move each order through New, Preparing, Ready and Completed.</p>
+      </div>
+    </section>
+
+    <div class="container staff-content">
+      <form class="card staff-login" id="staff-login">
+        <h2>Staff access</h2>
+        <label for="staff-token">Access code</label>
+        <input class="staff-input" id="staff-token" type="password" autocomplete="current-password" required>
+        <button class="button" type="submit">Show orders</button>
+        <p class="staff-error" id="login-error" role="alert"></p>
+      </form>
+
+      <section id="staff-orders" aria-labelledby="orders-title" hidden>
+        <div class="staff-toolbar">
+          <h2 id="orders-title">All orders</h2>
+          <div class="staff-actions">
+            <button class="button button-small" id="refresh" type="button">Refresh</button>
+            <button class="button button-small button-outline" id="sign-out" type="button">Sign out</button>
+          </div>
+        </div>
+        <p class="staff-status" id="orders-status" role="status"></p>
+        <ul class="order-list" id="order-list"></ul>
+        <p class="card staff-empty" id="orders-empty" hidden>No orders yet.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

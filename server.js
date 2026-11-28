@@ -3,6 +3,7 @@ import path from 'node:path';
 import express from 'express';
 import { Anthropic, getChatReply } from './backend/claude.js';
 import { orderSession } from './backend/orderState.js';
+import { staffRouter } from './backend/staff.js';
 
 const DEFAULT_PORT = 3000;
 const port = Number(process.env.PORT) || DEFAULT_PORT;
@@ -21,6 +22,9 @@ const app = express();
 // Serves the frontend locally. On Vercel, public/ is served by the CDN instead.
 app.use(express.static(publicDir));
 app.use('/api', express.json({ limit: '32kb' }));
+// Staff dashboard routes (token-protected). Mounted before the customer session so staff
+// requests don't create customer sessions.
+app.use('/api/staff', staffRouter);
 // Gives each visitor an in-memory order (req.order), tracked by a session cookie.
 app.use('/api', orderSession);
 

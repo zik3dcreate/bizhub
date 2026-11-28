@@ -63,7 +63,13 @@ function addMessage(text, sender) {
   bubble.className = `chat-message chat-message-${sender}`;
   bubble.textContent = text;
   messageList.append(bubble);
-  scrollToLatest();
+  // A reply taller than the chat area (such as the order summary) opens at its first
+  // line, so the customer reads it from the top instead of landing on the end.
+  if (sender === 'bot' && bubble.offsetHeight > messageList.clientHeight) {
+    messageList.scrollTop = bubble.offsetTop - messageList.offsetTop - 8;
+  } else {
+    scrollToLatest();
+  }
 }
 
 function showTypingIndicator() {

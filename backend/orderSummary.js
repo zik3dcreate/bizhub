@@ -57,6 +57,10 @@ function summaryText(summary) {
     const custom = item.customizations ? ` (${item.customizations})` : '';
     lines.push(`- ${item.quantity} x ${item.name}${custom}: ${money(item.lineTotal, currency)}`);
   }
+  if (summary.unavailableItems.length > 0) {
+    lines.push('', 'No longer available (must be removed before checkout):');
+    for (const item of summary.unavailableItems) lines.push(`- ${item.quantity} x ${item.name}`);
+  }
 
   const f = summary.fulfillment;
   const show = (value) => value ?? 'not provided yet';
@@ -119,6 +123,7 @@ export async function buildOrderSummary(order) {
     readyForCheckout: !missing.some((entry) => entry.required),
     missing,
     items: rows,
+    unavailableItems: (totals.unavailableItems ?? []).map(({ name, quantity }) => ({ name, quantity })),
     fulfillment: buildFulfillment(order),
     promotion,
     totals: {

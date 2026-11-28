@@ -391,6 +391,259 @@ address {
   justify-content: center;
 }
 
+/* Staff dashboard (staff.html) */
+/* Elements with the hidden attribute stay hidden even if a class sets display */
+[hidden] {
+  display: none !important;
+}
+
+button.button {
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--black);
+  outline-offset: 3px;
+}
+
+.button-small {
+  padding: 0.5rem 1rem;
+  border-width: 1px;
+  font-size: 1rem;
+  box-shadow: var(--shadow);
+}
+
+.button-outline {
+  border: 2px solid var(--maroon);
+  background: transparent;
+  box-shadow: none;
+  color: var(--maroon);
+}
+
+.staff-label {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
+.staff-banner {
+  padding-block: clamp(2rem, 6vw, 3.5rem);
+}
+
+.staff-banner h1 {
+  max-width: none;
+}
+
+.staff-content {
+  padding-block: 2rem 4rem;
+}
+
+.staff-login {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 26rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
+.staff-login h2 {
+  margin-bottom: 0.25rem;
+  font-size: 1.5rem;
+}
+
+.staff-login label {
+  font-weight: 600;
+}
+
+.staff-input {
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--text);
+  font: 1rem var(--font-body);
+}
+
+.staff-input:focus-visible {
+  outline: 3px solid var(--maroon);
+  outline-offset: 2px;
+}
+
+.staff-error:empty,
+.staff-status:empty {
+  display: none;
+}
+
+.staff-error {
+  margin: 0;
+  color: var(--maroon);
+  font-weight: 600;
+}
+
+.staff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.staff-toolbar h2 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.staff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.staff-status {
+  margin-bottom: 1.25rem;
+}
+
+.order-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}
+
+.order-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1.25rem;
+}
+
+.order-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.order-id {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.order-time {
+  font-size: 0.9375rem;
+}
+
+.status-badge {
+  padding: 0.25rem 0.75rem;
+  border: 2px solid var(--maroon);
+  border-radius: 2rem;
+  font-family: var(--font-heading);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-badge[data-status="NEW"] {
+  background: var(--maroon-bg);
+  color: var(--white);
+}
+
+.status-badge[data-status="PREPARING"] {
+  background: var(--white);
+  color: var(--maroon);
+}
+
+.status-badge[data-status="READY"] {
+  border-color: var(--black);
+  background: var(--black);
+  color: var(--white);
+}
+
+.status-badge[data-status="COMPLETED"] {
+  border-color: var(--silver-dark);
+  background: var(--silver-dark);
+  color: var(--text);
+}
+
+.order-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.order-details dt {
+  font-weight: 600;
+}
+
+.order-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.order-items-title {
+  margin: 0 0 0.25rem;
+  color: var(--black);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+}
+
+.order-items {
+  margin-bottom: 1rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.order-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.order-total {
+  margin: 0;
+  color: var(--black);
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.order-done {
+  margin: 0;
+  font-weight: 600;
+}
+
+.staff-empty {
+  padding: 1.5rem;
+  text-align: center;
+}
+
+/* Small screens: details stack instead of sitting in two columns */
+@media (max-width: 26rem) {
+  .order-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-details dd {
+    margin-bottom: 0.375rem;
+  }
+}
+
 /* Chat widget */
 .visually-hidden {
   position: absolute;

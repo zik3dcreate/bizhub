@@ -5,7 +5,7 @@ import { checkPickupTime, readBusiness } from './pickup.js';
 import { evaluatePromotion, readActivePromotions } from './promotions.js';
 import { refreshOrderTotals } from './pricing.js';
 import { buildOrderSummary } from './orderSummary.js';
-import { isExplicitConfirmation, newOrderId, saveOrder, summaryFingerprint } from './checkout.js';
+import { isExplicitConfirmation, saveConfirmedOrder, summaryFingerprint } from './checkout.js';
 
 const CATALOG_PATH = path.join(process.cwd(), 'data', 'catalog.json');
 // Items a customer can buy now. "out_of_stock" items are left out.
@@ -356,6 +356,9 @@ async function addItemToCart({ productId, quantity, options = [] }, { order }) {
   }
 
   const existing = order.items.find((item) => item.productId === product.id && sameOptions(item.options, resolved));
+  if (existing && existing.quantity + quantity > MAX_QUANTITY_PER_ADD) {
+    throw new ToolInputError(`Nothing was added. The cart already has ${existing.quantity} of this ${product.name}, and the most per item is ${MAX_QUANTITY_PER_ADD}.`);
+  }
   if (existing) {
     existing.quantity += quantity;
   } else {
@@ -414,13 +417,19 @@ async function modifyItem({ productId, currentOptions = [], newQuantity = null, 
     .map(([name, value]) => ({ name, value }));
   const { resolved } = resolveOptions(product, [...keptOptions, ...newOptions]);
 
+  // If the change makes this item identical to another line, they will be combined;
+  // check the combined quantity before changing anything.
+  const finalQuantity = newQuantity ?? item.quantity;
+  const duplicate = order.items.find((other) => other !== item && other.productId === item.productId && sameOptions(other.options, resolved));
+  if (duplicate && duplicate.quantity + finalQuantity > MAX_QUANTITY_PER_ADD) {
+    throw new ToolInputError(`Nothing was changed. That would combine with another ${product.name} line to make ${duplicate.quantity + finalQuantity}, and the most per item is ${MAX_QUANTITY_PER_ADD}.`);
+  }
+
   const before = { quantity: item.quantity, options: { ...item.options } };
   item.options = resolved;
-  item.quantity = newQuantity ?? item.quantity;
+  item.quantity = finalQuantity;
   item.unitPrice = product.price;
 
-  // If the change makes this item identical to another line, combine them.
-  const duplicate = order.items.find((other) => other !== item && other.productId === item.productId && sameOptions(other.options, item.options));
   if (duplicate) {
     duplicate.quantity += item.quantity;
     order.items.splice(order.items.indexOf(item), 1);
@@ -714,9 +723,25 @@ async function confirmDeliveryAddress({ address }, { order }) {
 }
 
 // Read-only: recalculates totals in code, then builds the summary from saved order state.
+// A saved pickup time can pass, or fall outside opening hours if they change, before
+// checkout. Re-check it; if it's no longer valid, clear it so the customer is asked again.
+// Returns a notice for Claude, or null when nothing changed.
+export async function revalidatePickupTime(order) {
+  if (order.status !== 'draft' || order.orderType !== 'pickup' || !order.pickup.time) return null;
+  const problem = checkPickupTime(order.pickup.time, await readBusiness());
+  if (!problem) return null;
+  order.pickup = { time: null, timeAnswered: false };
+  order.updatedAt = new Date().toISOString();
+  return `The saved pickup time is no longer valid (${problem}) and was cleared. Ask the customer for a new pickup time, or whether they don't need one.`;
+}
+
 async function getOrderSummary(_input, { order }) {
   if (order.status !== 'draft') {
     throw new ToolInputError(`This order has already been placed (order number ${order.orderId}).`);
+  }
+  const pickupNotice = await revalidatePickupTime(order);
+  if (pickupNotice) {
+    throw new ToolInputError(`No summary yet. ${pickupNotice}`);
   }
   await refreshOrderTotals(order);
   const { text, ...summary } = await buildOrderSummary(order);
@@ -749,6 +774,10 @@ async function placeOrder(_input, { order, customerMessage }) {
   if (order.status !== 'draft') {
     throw new ToolInputError(`This order has already been placed (order number ${order.orderId}).`);
   }
+  const pickupNotice = await revalidatePickupTime(order);
+  if (pickupNotice) {
+    throw new ToolInputError(`Not placed. ${pickupNotice}`);
+  }
   await refreshOrderTotals(order);
   const { text, ...summary } = await buildOrderSummary(order);
 
@@ -766,16 +795,19 @@ async function placeOrder(_input, { order, customerMessage }) {
     throw new ToolInputError('Not placed. The customer\'s reply is not an explicit confirmation. Ask them to reply "yes, place my order" if everything in the summary is correct, or to tell you what to change.');
   }
 
-  const orderId = newOrderId();
-  const placedAt = new Date().toISOString();
-  await saveOrder({ orderId, placedAt, status: 'confirmed', ...summary, summaryText: text });
+  // Every check passed. Save the structured order; saveConfirmedOrder re-checks it too.
+  const saved = await saveConfirmedOrder({
+    summary,
+    summaryText: text,
+    confirmation: { message: customerMessage, receivedAt: new Date().toISOString() },
+  });
 
-  // Saved successfully, so finalize. Confirmed orders can no longer be changed.
-  order.orderId = orderId;
+  // Saved successfully, so finalize the session's order. It can no longer be changed.
+  order.orderId = saved.orderId;
   order.confirmed = true;
   order.status = 'confirmed';
-  order.updatedAt = placedAt;
-  return { status: 'placed', orderId, total: summary.totals.total, currency: summary.totals.currency };
+  order.updatedAt = saved.timestamp;
+  return { status: 'placed', orderId: saved.orderId, total: saved.totals.total, currency: saved.totals.currency };
 }
 
 const TOOL_HANDLERS = {

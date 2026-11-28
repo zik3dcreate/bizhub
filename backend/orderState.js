@@ -72,6 +72,8 @@ export function missingCheckoutDetails(order) {
   const need = (field, required = true) => missing.push({ field, required });
 
   if (order.items.length === 0) need('items');
+  // Set by backend/pricing.js when a cart item went out of stock or left the catalog.
+  if (order.totals?.unavailableItems?.length) need('removeUnavailableItems');
   if (!['pickup', 'delivery'].includes(order.orderType)) need('orderType');
   if (!order.customer.name) need('customerName');
 
