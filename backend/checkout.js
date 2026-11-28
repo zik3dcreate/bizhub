@@ -1,6 +1,17 @@
+// ORDER STORAGE: DEVELOPMENT AND DEMO ONLY
+// Orders are saved to and read from data/orders.json on the local filesystem. This is
+// for local development and demos only. In production on Vercel, serverless functions
+// do not guarantee persistent file writes: the deployed filesystem is read-only apart
+// from a temporary /tmp that is not kept between invocations or shared between
+// instances, so orders written here would be lost. Move order storage to a real
+// database or storage service before launch.
+// So the app doesn't crash meanwhile, it falls back to the system temp folder on Vercel
+// or whenever data/orders.json can't be written (see writeOrdersFile below).
+
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 
 // The confirmation gate. An order is only saved when, all checked in code:
 // 1. the order has every required detail,
@@ -9,7 +20,44 @@ import { randomUUID } from 'node:crypto';
 // 4. the customer's own latest message, as received by the server, is an explicit "yes".
 // Claude's opinion of the reply is never enough on its own.
 
-const ORDERS_PATH = path.join(process.cwd(), 'data', 'orders.json');
+// Where orders are stored. Normally data/orders.json. On Vercel, or if writing there fails
+// because the filesystem is read-only, orders go to a temporary folder instead (see the
+// note at the top of this file: temporary files are lost when the instance stops).
+const PROJECT_ORDERS_PATH = path.join(process.cwd(), 'data', 'orders.json');
+const TEMP_ORDERS_PATH = path.join(os.tmpdir(), 'bizagent', 'orders.json');
+const READ_ONLY_ERROR_CODES = ['EROFS', 'EACCES', 'EPERM'];
+let useTempStorage = Boolean(process.env.VERCEL);
+
+// Reads saved orders. In temporary storage, starts from data/orders.json until the first
+// order is written there. A missing file means no orders yet.
+async function readOrdersFile() {
+  const paths = useTempStorage ? [TEMP_ORDERS_PATH, PROJECT_ORDERS_PATH] : [PROJECT_ORDERS_PATH];
+  for (const filePath of paths) {
+    try {
+      return JSON.parse(await fs.readFile(filePath, 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return [];
+}
+
+// Writes all orders. Switches to temporary storage, once, if the project folder is read-only.
+async function writeOrdersFile(orders) {
+  const contents = `${JSON.stringify(orders, null, 2)}\n`;
+  if (!useTempStorage) {
+    try {
+      await fs.writeFile(PROJECT_ORDERS_PATH, contents);
+      return;
+    } catch (error) {
+      if (!READ_ONLY_ERROR_CODES.includes(error.code)) throw error;
+      useTempStorage = true;
+      console.warn(`data/orders.json is not writable (${error.code}); saving orders to temporary storage instead.`);
+    }
+  }
+  await fs.mkdir(path.dirname(TEMP_ORDERS_PATH), { recursive: true });
+  await fs.writeFile(TEMP_ORDERS_PATH, contents);
+}
 
 // Whole-message patterns that count as explicit confirmation. Anything else, including
 // "ok", "sure", "sounds good", questions, or a yes with extra conditions, is ambiguous.
@@ -87,7 +135,7 @@ export function saveConfirmedOrder({ summary, summaryText, confirmation }) {
   assertConfirmedOrder({ summary, confirmation });
 
   const write = writeQueue.then(async () => {
-    const orders = JSON.parse(await fs.readFile(ORDERS_PATH, 'utf8'));
+    const orders = await readOrdersFile();
     const usedIds = new Set(orders.map((saved) => saved.orderId));
     let orderId = newOrderId();
     while (usedIds.has(orderId)) orderId = newOrderId();
@@ -105,7 +153,7 @@ export function saveConfirmedOrder({ summary, summaryText, confirmation }) {
       confirmation, // the customer's own confirming message and when it was received
     };
     orders.push(record);
-    await fs.writeFile(ORDERS_PATH, `${JSON.stringify(orders, null, 2)}\n`);
+    await writeOrdersFile(orders);
     return record;
   });
   writeQueue = write.catch(() => {});
@@ -114,7 +162,7 @@ export function saveConfirmedOrder({ summary, summaryText, confirmation }) {
 
 // All saved orders, newest first.
 export async function readSavedOrders() {
-  const orders = JSON.parse(await fs.readFile(ORDERS_PATH, 'utf8'));
+  const orders = await readOrdersFile();
   return orders.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
@@ -130,7 +178,7 @@ export class OrderUpdateError extends Error {
 // allowed, so orders can't skip steps or go backwards. Uses the same write queue as saving.
 export function advanceOrderStatus(orderId, newStatus) {
   const update = writeQueue.then(async () => {
-    const orders = JSON.parse(await fs.readFile(ORDERS_PATH, 'utf8'));
+    const orders = await readOrdersFile();
     const order = orders.find((entry) => entry.orderId === orderId);
     if (!order) {
       throw new OrderUpdateError('Order not found.', 404);
@@ -144,7 +192,7 @@ export function advanceOrderStatus(orderId, newStatus) {
     }
     order.status = next;
     order.statusUpdatedAt = new Date().toISOString();
-    await fs.writeFile(ORDERS_PATH, `${JSON.stringify(orders, null, 2)}\n`);
+    await writeOrdersFile(orders);
     return order;
   });
   writeQueue = update.catch(() => {});

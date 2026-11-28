@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Vercel CLI project settings
+.vercel/
+
 # Environment files and secrets
 .env
 .env.*
