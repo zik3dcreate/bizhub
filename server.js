@@ -58,9 +58,12 @@ function validateChatBody(body) {
 }
 
 // Logs only the error type and status, never message content or keys.
+// For file errors, adds the code and file name (e.g. "ENOENT catalog.json"), never contents.
 function logClaudeError(error) {
   const status = error instanceof Anthropic.APIError ? ` (status ${error.status ?? 'none'})` : '';
-  console.error(`Claude request failed: ${error.constructor.name}${status}`);
+  const code = typeof error.code === 'string' ? ` ${error.code}` : '';
+  const file = typeof error.path === 'string' ? ` ${path.basename(error.path)}` : '';
+  console.error(`Claude request failed: ${error.constructor.name}${status}${code}${file}`);
 }
 
 function errorResponseFor(error) {
